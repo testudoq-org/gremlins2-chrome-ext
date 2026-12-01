@@ -35,7 +35,20 @@ describe('popup.js', () => {
     <input id="attackDuration" value="15" />
     <button id="gremlinsButton">Start Gremlins</button>
     <button id="exportLogsButton">Export Logs</button>
+    <form id="gremlin-form">
+      <input id="clicker" name="species" type="checkbox" checked />
+      <input id="toucher" name="species" type="checkbox" />
+      <input id="fps" name="mogwais" type="checkbox" checked />
+      <input id="distribution" name="strategy" type="checkbox" checked />
+      <input id="allTogether" name="strategy" type="checkbox" />
+    </form>
   `;
+
+  const defaultConfig = {
+    species: ['clicker'],
+    mogwais: ['fps'],
+    strategies: ['distribution']
+  };
 
   beforeEach(() => {
     jest.resetModules();
@@ -100,6 +113,16 @@ describe('popup.js', () => {
     expect(console.error).toHaveBeenCalledWith('No active tabs found.');
   });
 
+  it('collectConfig reads the checked ids for each group', () => {
+    expect(popup.collectConfig()).toEqual(defaultConfig);
+  });
+
+  it('collectConfig returns empty arrays when nothing is checked', () => {
+    document.body.innerHTML = '<form id="gremlin-form"></form>';
+
+    expect(popup.collectConfig()).toEqual({ species: [], mogwais: [], strategies: [] });
+  });
+
   it('updateButtonText reflects the attacking state', () => {
     popup.updateButtonText();
     expect(document.getElementById('gremlinsButton').textContent).toBe('Start Gremlins');
@@ -113,7 +136,7 @@ describe('popup.js', () => {
     expect(console.error).toHaveBeenCalledWith('Gremlins button not found.');
   });
 
-  it('launchGremlins injects the content script and starts the horde', () => {
+  it('launchGremlins injects the content script and starts the horde with config', () => {
     popup.launchGremlins();
 
     expect(chromeMock.tabs.query).toHaveBeenCalledWith({ active: true, currentWindow: true }, expect.any(Function));
@@ -123,7 +146,8 @@ describe('popup.js', () => {
     }, expect.any(Function));
     expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
       command: 'startGremlins',
-      attackDuration: 15
+      attackDuration: 15,
+      config: defaultConfig
     }, expect.any(Function));
     expect(document.getElementById('gremlinsButton').textContent).toBe('Stop Gremlins');
   });
@@ -133,7 +157,8 @@ describe('popup.js', () => {
 
     expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
       command: 'startGremlins',
-      attackDuration: 45
+      attackDuration: 45,
+      config: defaultConfig
     }, expect.any(Function));
   });
 
@@ -171,12 +196,13 @@ describe('popup.js', () => {
 
     expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
       command: 'startGremlins',
-      attackDuration: 20
+      attackDuration: 20,
+      config: defaultConfig
     }, expect.any(Function));
   });
 
-  it('configureStrategy injects the content script and sends the strategy', () => {
-    popup.configureStrategy('clicker');
+  it('configureStrategy injects the content script and sends the collected config', () => {
+    popup.configureStrategy();
 
     expect(chromeMock.scripting.executeScript).toHaveBeenCalledWith({
       target: { tabId: 1 },
@@ -184,7 +210,7 @@ describe('popup.js', () => {
     }, expect.any(Function));
     expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
       command: 'configureStrategy',
-      strategy: 'clicker'
+      config: defaultConfig
     }, expect.any(Function));
     expect(document.getElementById('gremlinsButton').textContent).toBe('Stop Gremlins');
   });
@@ -192,7 +218,7 @@ describe('popup.js', () => {
   it('configureStrategy reports when no active tab is found', () => {
     chromeMock.tabs.query.mockImplementation((queryInfo, callback) => callback([]));
 
-    popup.configureStrategy('clicker');
+    popup.configureStrategy();
 
     expect(console.error).toHaveBeenCalledWith('No active tabs found');
   });
@@ -200,7 +226,7 @@ describe('popup.js', () => {
   it('configureStrategy reports a script injection failure', () => {
     chromeMock.runtime.lastError = { message: 'injection boom' };
 
-    popup.configureStrategy('clicker');
+    popup.configureStrategy();
 
     expect(console.error).toHaveBeenCalledWith('Script injection failed: ', 'injection boom');
   });
@@ -211,16 +237,18 @@ describe('popup.js', () => {
       if (typeof callback === 'function') callback();
     });
 
-    popup.configureStrategy('clicker');
+    popup.configureStrategy();
 
     expect(console.warn).toHaveBeenCalledWith('send boom');
   });
 
-  it('submits the selected strategy from the form', () => {
+  it('submits the collected config from the form', () => {
     document.body.innerHTML = `
-      ${baseBody}
+      <input id="attackDuration" value="15" />
+      <button id="gremlinsButton">Start Gremlins</button>
+      <button id="exportLogsButton">Export Logs</button>
       <form id="gremlin-form">
-        <input id="distribution" name="strategy" type="checkbox" />
+        <input id="clicker" name="species" type="checkbox" checked />
         <input id="allTogether" name="strategy" type="checkbox" checked />
       </form>
     `;
@@ -230,13 +258,15 @@ describe('popup.js', () => {
 
     expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
       command: 'configureStrategy',
-      strategy: 'allTogether'
+      config: { species: ['clicker'], mogwais: [], strategies: ['allTogether'] }
     }, expect.any(Function));
   });
 
-  it('defaults to distribution when no strategy is selected', () => {
+  it('sends an empty strategy list when no strategy is selected', () => {
     document.body.innerHTML = `
-      ${baseBody}
+      <input id="attackDuration" value="15" />
+      <button id="gremlinsButton">Start Gremlins</button>
+      <button id="exportLogsButton">Export Logs</button>
       <form id="gremlin-form">
         <input id="distribution" name="strategy" type="checkbox" />
       </form>
@@ -247,7 +277,7 @@ describe('popup.js', () => {
 
     expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
       command: 'configureStrategy',
-      strategy: 'distribution'
+      config: { species: [], mogwais: [], strategies: [] }
     }, expect.any(Function));
   });
 
@@ -281,7 +311,8 @@ describe('popup.js', () => {
     popup.toggleGremlins();
     expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
       command: 'startGremlins',
-      attackDuration: 15
+      attackDuration: 15,
+      config: defaultConfig
     }, expect.any(Function));
 
     chromeMock.tabs.sendMessage.mockClear();

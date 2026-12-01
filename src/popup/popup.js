@@ -61,6 +61,22 @@ function reloadActiveTab() {
   });
 }
 
+// Read the checked option ids for a given checkbox group.
+function collectGroup(name) {
+  return Array.from(document.querySelectorAll(`input[name="${name}"]:checked`))
+    .map((input) => input.id)
+    .filter(Boolean);
+}
+
+// Build the horde configuration from the current form selections.
+function collectConfig() {
+  return {
+    species: collectGroup('species'),
+    mogwais: collectGroup('mogwais'),
+    strategies: collectGroup('strategy')
+  };
+}
+
 function toggleGremlins() {
   if (attacking) {
     stopGremlins();
@@ -87,6 +103,7 @@ function launchGremlins(attackDuration) {
   const duration = attackDuration !== undefined
     ? attackDuration
     : (attackDurationElement ? parseInt(attackDurationElement.value, 10) : 15);
+  const config = collectConfig();
 
   chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
     if (tabs.length === 0) {
@@ -107,7 +124,7 @@ function launchGremlins(attackDuration) {
       }
 
       // Send the message to start Gremlins after script injection
-      sendCommand(tab.id, { command: 'startGremlins', attackDuration: duration }, 'Gremlins started:', true);
+      sendCommand(tab.id, { command: 'startGremlins', attackDuration: duration, config }, 'Gremlins started:', true);
     });
   });
 }
@@ -120,12 +137,13 @@ function startGremlins(attackDuration) {
 // Read the selected strategy from the form and apply it.
 function handleStrategySubmit(event) {
   event.preventDefault();
-  const selected = document.querySelector('input[name="strategy"]:checked');
-  configureStrategy(selected ? selected.id : 'distribution');
+  configureStrategy();
 }
 
-// Configure a specific strategy on the active tab.
-function configureStrategy(strategy) {
+// Configure a strategy on the active tab from the current form selections.
+function configureStrategy() {
+  const config = collectConfig();
+
   chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
     if (tabs.length === 0) {
       console.error('No active tabs found');
@@ -142,7 +160,7 @@ function configureStrategy(strategy) {
         return;
       }
 
-      sendCommand(tab.id, { command: 'configureStrategy', strategy }, 'Gremlins configured:', true);
+      sendCommand(tab.id, { command: 'configureStrategy', config }, 'Gremlins configured:', true);
     });
   });
 }
@@ -199,5 +217,6 @@ export {
   configureStrategy,
   stopGremlins,
   updateButtonText,
-  exportLogs
+  exportLogs,
+  collectConfig
 };

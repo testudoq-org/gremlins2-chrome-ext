@@ -8,12 +8,12 @@ module.exports = {
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^mockChrome$': '<rootDir>/test/mockChrome.js',
-    'gremlins\\.min\\.js$': '<rootDir>/test/gremlinsMock.js'
+    'futterman\\.min\\.js$': '<rootDir>/test/futtermanMock.js'
   },
   setupFiles: ['<rootDir>/test/jest.setup.js'], // Add this line
   coverageDirectory: 'coverage',
   collectCoverage: true,
-  collectCoverageFrom: ['src/**/*.js', '!src/content/gremlins.min.js'],
+  collectCoverageFrom: ['src/**/*.js', '!src/content/futterman.min.js'],
   coverageReporters: ['json', 'lcov', 'text', 'clover'],
   coverageThreshold: {
     global: {
