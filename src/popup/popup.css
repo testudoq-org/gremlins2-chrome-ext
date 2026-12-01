@@ -1,75 +1,237 @@
-/* popup.css */
+/* popup.css — 1980s arcade/CRT theme, tuned for the extension popup */
 
-/* Reset CSS */
-@import url('https://cdnjs.cloudflare.com/ajax/libs/normalize/8.0.1/normalize.css');
+/* --- Local font (no remote requests) --- */
+@font-face {
+  font-family: 'VT323';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/VT323-Regular.woff2') format('woff2');
+}
 
-/* Base styles */
+/* --- Palette --- */
+:root {
+  --bg-midnight: #0a0a1f;
+  --panel: #12122e;
+  --neon-green: #0f0;
+  --neon-amber: #ffcc00;
+  --spike-yellow: #ffeb3b;
+  --neon-pink: #ff00ff;
+  --neon-cyan: #00ffff;
+  --text: #e0e0e0;
+  --border: #3a3a5f;
+}
+
+/* --- Body / CRT --- */
 body {
-  font-family: Arial, sans-serif;
-  font-size: 14px;
-  color: #333;
-  background-color: #fff;
-  padding: 20px;
+  width: 360px;
+  max-height: 580px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-midnight);
+  color: var(--text);
+  font-family: 'VT323', 'Courier New', monospace;
+  font-size: 16px;
 }
 
-/* Headings */
+body::before {
+  content: ' ';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background:
+    linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
+    linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+  background-size:
+    100% 4px,
+    3px 100%;
+  pointer-events: none;
+  z-index: 50;
+}
+
+/* --- Panels --- */
+.panel {
+  box-sizing: border-box;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  box-shadow: 0 0 15px rgba(0, 255, 0, 0.15);
+}
+
 h1 {
-  font-size: 1.5rem;
-  margin-bottom: 1rem;
+  color: var(--neon-green);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  text-shadow: 0 0 6px var(--neon-green);
+  margin: 0 0 12px 0;
+  font-size: 1.4rem;
 }
 
-/* Buttons */
-button {
-  display: inline-block;
-  padding: 10px 20px;
-  background-color: #4caf50;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
+h2 {
+  color: var(--neon-green);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  text-shadow: 0 0 6px var(--neon-green);
+  margin: 0 0 12px 0;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+/* --- Control rows --- */
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.control-row label {
+  color: var(--neon-amber);
   cursor: pointer;
-  transition: background-color 0.3s ease;
+  user-select: none;
+}
+
+.control-row input[type='number'] {
+  background: #050505;
+  color: var(--neon-green);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-family: 'VT323', 'Courier New', monospace;
+  font-size: 1.1em;
+  width: 80px;
+}
+
+.button-row {
+  display: flex;
+  gap: 10px;
+}
+
+/* --- Buttons --- */
+button {
+  flex: 1;
+  background: var(--panel);
+  color: var(--neon-green);
+  border: 1px solid var(--neon-green);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font-family: 'VT323', 'Courier New', monospace;
+  font-size: 1.1em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-shadow: 0 0 4px var(--neon-green);
+  cursor: pointer;
+  transition: all 0.15s;
 }
 
 button:hover,
 button:focus {
-  background-color: #3f9349;
+  background: var(--neon-green);
+  color: var(--bg-midnight);
+  box-shadow: 0 0 12px var(--neon-green);
 }
 
-/* Form styles */
+button:focus-visible {
+  outline: 2px solid var(--spike-yellow);
+  outline-offset: 2px;
+}
+
+/* --- Form --- */
 #gremlin-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
-/* Attack type radio buttons */
-input[type="radio"] {
-  -webkit-appearance: none;
-  appearance: none;
-  border: 1px solid #ccc;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  vertical-align: middle;
+.panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-input[type="radio"]:checked {
-  background-color: #007bff;
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-/* Checkbox styles */
-input[type="checkbox"] {
-  -webkit-appearance: none;
-  appearance: none;
-  border: 1px solid #ccc;
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  vertical-align: middle;
+#gremlin-form label {
+  color: var(--neon-amber);
+  font-size: 1.1em;
+  cursor: pointer;
+  user-select: none;
 }
 
-input[type="checkbox"]:checked {
-  background-color: #007bff;
+#gremlin-form input[type='checkbox'] {
+  accent-color: var(--neon-green);
+  width: 1.2em;
+  height: 1.2em;
+  margin: 0;
 }
 
-/* ... */
+.species-desc {
+  color: #8a8a9a;
+  font-size: 0.85em;
+  margin-left: auto;
+  text-align: right;
+}
+
+/* --- Footer --- */
+.spike-footer {
+  background: var(--panel);
+  border-top: 2px solid var(--border);
+  color: var(--neon-amber);
+  text-align: center;
+  padding: 14px;
+  font-size: 1.2em;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 6px var(--neon-amber);
+}
+
+.spike-footer .footer-icon {
+  display: block;
+  margin: 0 auto 8px auto;
+  width: 64px;
+  height: auto;
+  filter: drop-shadow(0 0 8px var(--neon-green));
+}
+
+.spike-footer .glitch {
+  animation: glitch 2.5s infinite;
+}
+
+@keyframes glitch {
+  0%,
+  90%,
+  100% {
+    transform: translate(0);
+  }
+  92% {
+    transform: translate(-2px, 1px);
+  }
+  94% {
+    transform: translate(2px, -1px);
+  }
+  96% {
+    transform: translate(-1px, 2px);
+  }
+  98% {
+    transform: translate(1px, -2px);
+  }
+}
+
+/* --- Reduced motion --- */
+@media (prefers-reduced-motion: reduce) {
+  .spike-footer .glitch {
+    animation: none !important;
+  }
+  button {
+    transition: none !important;
+  }
+}

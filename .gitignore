@@ -132,6 +132,9 @@ dist
 # chrome extension dist
 dist/
 prod-dist/
+# Generated engine artifact (copied by prebuild.js from node_modules)
+src/content/futterman.min.js
+src/content/futterman.min.js.map
 prod-dist-v1.zip
 prod-dist/background.bundle.js
 prod-dist/content.bundle.js

@@ -10,8 +10,7 @@
         "sourceMapPathOverrides": {
           "webpack:///src/background/*": "${webRoot}/src/background/*",
           "webpack:///src/content/*": "${webRoot}/src/content/*",
-          "webpack:///src/popup/*": "${webRoot}/src/popup/*",
-          "webpack:///src/gremlins/*": "${webRoot}/src/gremlins/*"
+          "webpack:///src/popup/*": "${webRoot}/src/popup/*"
         },
         "sourceMaps": true,
         "trace": true,
@@ -38,8 +37,7 @@
         "sourceMapPathOverrides": {
           "webpack:///src/background/*": "${webRoot}/src/background/*",
           "webpack:///src/content/*": "${webRoot}/src/content/*",
-          "webpack:///src/popup/*": "${webRoot}/src/popup/*",
-          "webpack:///src/gremlins/*": "${webRoot}/src/gremlins/*"
+          "webpack:///src/popup/*": "${webRoot}/src/popup/*"
         },
         "sourceMaps": true,
         "trace": true,

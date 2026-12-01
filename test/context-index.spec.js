@@ -1,7 +1,7 @@
 // test/context-index.spec.js
 // Exercises the content script (src/content/content-index.js).
-// `gremlins.min.js` is a generated artifact, so it is mapped to a stub via
-// jest.config.js moduleNameMapper and `global.gremlins` is supplied per test.
+// `futterman.min.js` is a generated artifact, so it is mapped to a stub via
+// jest.config.js moduleNameMapper and `global.futterman` is supplied per test.
 describe('content-index.js', () => {
   let content;
   let mockHorde;
@@ -12,10 +12,17 @@ describe('content-index.js', () => {
 
     mockHorde = { stop: jest.fn(), unleash: jest.fn() };
 
-    global.gremlins = {
+    global.futterman = {
+      species: {
+        clicker: jest.fn(() => ({ type: 'clicker' })),
+        toucher: jest.fn(() => ({ type: 'toucher' }))
+      },
+      mogwais: {
+        fps: jest.fn(() => ({ type: 'fps' }))
+      },
       strategies: {
-        timeLimit: jest.fn(() => ({ type: 'timeLimit' })),
-        distribution: jest.fn(() => ({ type: 'distribution' }))
+        distribution: jest.fn(() => ({ type: 'distribution' })),
+        bySpecies: jest.fn(() => ({ type: 'bySpecies' }))
       },
       createHorde: jest.fn(() => mockHorde)
     };
@@ -41,8 +48,8 @@ describe('content-index.js', () => {
     jest.restoreAllMocks();
   });
 
-  it('logs that gremlins.min.js was loaded on import', () => {
-    expect(console.log).toHaveBeenCalledWith('Gremlins.min.js loaded');
+  it('logs that futterman.min.js was loaded on import', () => {
+    expect(console.log).toHaveBeenCalledWith('Futterman.min.js loaded');
   });
 
   it('registers a runtime message listener on import', () => {
@@ -50,26 +57,67 @@ describe('content-index.js', () => {
     expect(typeof messageListener).toBe('function');
   });
 
-  it('starts a horde with a timeLimit strategy for the given duration', () => {
-    content.startGremlins(30);
+  it('builds species, mogwais and strategies from the supplied config', () => {
+    content.startGremlins(30, {
+      species: ['clicker', 'toucher'],
+      mogwais: ['fps'],
+      strategies: ['bySpecies']
+    });
 
-    expect(global.gremlins.strategies.timeLimit).toHaveBeenCalledWith({ milliseconds: 30000 });
-    expect(global.gremlins.createHorde).toHaveBeenCalledWith({
-      strategies: [{ type: 'timeLimit' }]
+    expect(global.futterman.species.clicker).toHaveBeenCalled();
+    expect(global.futterman.species.toucher).toHaveBeenCalled();
+    expect(global.futterman.mogwais.fps).toHaveBeenCalled();
+    expect(global.futterman.strategies.bySpecies).toHaveBeenCalledWith({ delay: 100 });
+    expect(global.futterman.createHorde).toHaveBeenCalledWith({
+      species: [{ type: 'clicker' }, { type: 'toucher' }],
+      mogwais: [{ type: 'fps' }],
+      strategies: [{ type: 'bySpecies' }]
     });
     expect(mockHorde.unleash).toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith('Starting Gremlins.js horde on webpage with duration:', 30);
-    expect(console.log).toHaveBeenCalledWith('Gremlins.js horde started');
+    expect(console.log).toHaveBeenCalledWith('Starting Futterman horde on webpage with duration:', 30);
+    expect(console.log).toHaveBeenCalledWith('Futterman horde started');
   });
 
-  it('falls back to the distribution strategy when timeLimit is unavailable', () => {
-    delete global.gremlins.strategies.timeLimit;
-
+  it('omits species and mogwais and defaults to distribution when config is empty', () => {
     content.startGremlins(5);
 
-    expect(console.warn).toHaveBeenCalledWith('timeLimit strategy is not available. Using default strategies.');
-    expect(global.gremlins.strategies.distribution).toHaveBeenCalledWith({ delay: 100 });
+    expect(global.futterman.strategies.distribution).toHaveBeenCalledWith({ delay: 100 });
+    // No species/mogwais keys so futterman falls back to its defaults (all).
+    expect(global.futterman.createHorde).toHaveBeenCalledWith({
+      strategies: [{ type: 'distribution' }]
+    });
     expect(mockHorde.unleash).toHaveBeenCalled();
+  });
+
+  it('absent config ⇒ default full horde (no species/mogwais keys)', () => {
+    content.startGremlins(5);
+
+    const callArg = global.futterman.createHorde.mock.calls[0][0];
+    expect(callArg).not.toHaveProperty('species');
+    expect(callArg).not.toHaveProperty('mogwais');
+    expect(callArg.strategies).toEqual([{ type: 'distribution' }]);
+  });
+
+  it('all groups empty ⇒ default full horde (no species/mogwais keys)', () => {
+    content.startGremlins(5, { species: [], mogwais: [], strategies: [] });
+
+    const callArg = global.futterman.createHorde.mock.calls[0][0];
+    expect(callArg).not.toHaveProperty('species');
+    expect(callArg).not.toHaveProperty('mogwais');
+    expect(callArg.strategies).toEqual([{ type: 'distribution' }]);
+  });
+
+  it('filters unknown species, mogwais and strategy names', () => {
+    content.startGremlins(5, {
+      species: ['clicker', 'unknown'],
+      mogwais: ['unknown'],
+      strategies: ['unknown']
+    });
+
+    expect(global.futterman.createHorde).toHaveBeenCalledWith({
+      species: [{ type: 'clicker' }],
+      strategies: [{ type: 'distribution' }]
+    });
   });
 
   it('stops a running horde and clears the attack timeout', () => {
@@ -79,7 +127,7 @@ describe('content-index.js', () => {
     content.stopGremlins();
 
     expect(hordeToStop.stop).toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith('Gremlins.js horde stopped');
+    expect(console.log).toHaveBeenCalledWith('Futterman horde stopped');
     expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith({ command: 'updateToggleButtonText', attacking: false });
     expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith({ command: 'reloadExtension' });
   });
@@ -87,54 +135,48 @@ describe('content-index.js', () => {
   it('auto-stops the horde after the duration and notifies the toggle button', () => {
     jest.useFakeTimers();
 
-    content.startGremlins(1);
+    content.startGremlins(1, { species: ['clicker'] });
     jest.advanceTimersByTime(1000);
 
     expect(mockHorde.stop).toHaveBeenCalled();
     expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith({ command: 'updateToggleButtonText', attacking: false });
   });
 
-  it('configures a known strategy using the matching factory with a delay', () => {
-    content.configureStrategy('distribution');
+  it('configures a horde from config and unleashes it', () => {
+    content.configureStrategy({ species: ['clicker'], strategies: ['bySpecies'] });
 
-    expect(global.gremlins.strategies.distribution).toHaveBeenCalledWith({ delay: 100 });
-    expect(global.gremlins.createHorde).toHaveBeenCalledWith({
-      strategies: [{ type: 'distribution' }]
+    expect(global.futterman.createHorde).toHaveBeenCalledWith({
+      species: [{ type: 'clicker' }],
+      strategies: [{ type: 'bySpecies' }]
     });
     expect(mockHorde.unleash).toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith('Gremlins.js distribution strategy configured and started');
+    expect(console.log).toHaveBeenCalledWith('Futterman horde configured and started');
   });
 
-  it('stops an existing horde before configuring a new strategy', () => {
+  it('stops an existing horde before configuring a new one', () => {
     content.startGremlins(10);
     const previousHorde = mockHorde;
     const newHorde = { stop: jest.fn(), unleash: jest.fn() };
-    global.gremlins.createHorde = jest.fn(() => newHorde);
+    global.futterman.createHorde = jest.fn(() => newHorde);
 
-    content.configureStrategy('distribution');
+    content.configureStrategy({ strategies: ['distribution'] });
 
     expect(previousHorde.stop).toHaveBeenCalled();
     expect(newHorde.unleash).toHaveBeenCalled();
   });
 
-  it('falls back to distribution for an unknown strategy', () => {
-    content.configureStrategy('clicker');
+  it('routes incoming startGremlins messages with their config to startGremlins', () => {
+    messageListener({ command: 'startGremlins', attackDuration: 15, config: { species: ['clicker'] } });
 
-    expect(global.gremlins.strategies.distribution).toHaveBeenCalledWith({ delay: 100 });
-    expect(console.log).toHaveBeenCalledWith('Gremlins.js clicker strategy configured and started');
+    expect(global.futterman.createHorde).toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledWith('Starting Futterman horde on webpage with duration:', 15);
   });
 
-  it('routes incoming startGremlins messages to startGremlins', () => {
-    messageListener({ command: 'startGremlins', attackDuration: 15 });
+  it('routes incoming configureStrategy messages with their config to configureStrategy', () => {
+    messageListener({ command: 'configureStrategy', config: { strategies: ['bySpecies'] } });
 
-    expect(global.gremlins.createHorde).toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith('Starting Gremlins.js horde on webpage with duration:', 15);
-  });
-
-  it('routes incoming configureStrategy messages to configureStrategy', () => {
-    messageListener({ command: 'configureStrategy', strategy: 'distribution' });
-
-    expect(console.log).toHaveBeenCalledWith('Gremlins.js distribution strategy configured and started');
+    expect(console.log).toHaveBeenCalledWith('Futterman horde configured and started');
+    expect(global.futterman.strategies.bySpecies).toHaveBeenCalledWith({ delay: 100 });
   });
 
   it('routes incoming stopGremlins messages to stopGremlins', () => {

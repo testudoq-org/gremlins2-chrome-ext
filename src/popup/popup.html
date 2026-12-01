@@ -5,78 +5,116 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Futterman: Gremlins.js Extension</title>
   <link rel="stylesheet" href="popup.css">
-  <script src="popup.bundle.js"></script>
 </head>
 <body>
-  <h1>Futterman: Gremlins.js Extension</h1>
+  <main class="panel">
+    <h1>Futterman Control Panel</h1>
 
-  <label for="attackDuration">Attack Duration (seconds):</label>
-  <input type="number" id="attackDuration" value="15" min="0">
-  <button id="gremlinsButton">Start Gremlins</button>
-  
-  <br><br>
-  
-  <button id="exportLogsButton">Export Logs</button>
+    <div class="control-row">
+      <label for="attackDuration">Attack Duration (seconds):</label>
+      <input type="number" id="attackDuration" value="15" min="0">
+    </div>
 
-  <br><br>
+    <div class="button-row">
+      <button id="gremlinsButton">Start Gremlins</button>
+      <button id="exportLogsButton">Export Logs</button>
+    </div>
 
-  <div> If you get a rogue gremlin reload the page!</div>
-
-  <form id="gremlin-form">
-    <div>
-      <h2>Species</h2>
-      <div>
+    <form id="gremlin-form">
+      <section class="panel-section">
+        <h2>Species</h2>
+        <div class="option">
           <input id="clicker" name="species" type="checkbox" checked />
           <label for="clicker">Clicker</label>
-      </div>
-      <div>
+          <span class="species-desc">Clicks anywhere on the page.</span>
+        </div>
+        <div class="option">
           <input id="toucher" name="species" type="checkbox" checked />
           <label for="toucher">Toucher</label>
-      </div>
-      <div>
+          <span class="species-desc">Touches anywhere on the page.</span>
+        </div>
+        <div class="option">
           <input id="formFiller" name="species" type="checkbox" checked />
           <label for="formFiller">Form Filler</label>
-      </div>
-      <div>
+          <span class="species-desc">Fills and submits forms.</span>
+        </div>
+        <div class="option">
           <input id="scroller" name="species" type="checkbox" checked />
           <label for="scroller">Scroller</label>
-      </div>
-      <div>
+          <span class="species-desc">Scrolls the viewport around.</span>
+        </div>
+        <div class="option">
           <input id="typer" name="species" type="checkbox" checked />
           <label for="typer">Typer</label>
-      </div>
-    </div>
-    <div>
-      <h2>Mogwais</h2>
-      <div>
-          <input id="alert" name="species" type="checkbox" checked />
+          <span class="species-desc">Types random keys.</span>
+        </div>
+        <div class="option">
+          <input id="stripe" name="species" type="checkbox" checked />
+          <label for="stripe">Stripe</label>
+          <span class="species-desc">Rapid multi-action micro-bursts.</span>
+        </div>
+        <div class="option">
+          <input id="mohawk" name="species" type="checkbox" checked />
+          <label for="mohawk">Mohawk</label>
+          <span class="species-desc">Clicks destructive controls.</span>
+        </div>
+        <div class="option">
+          <input id="electric" name="species" type="checkbox" checked />
+          <label for="electric">Electric</label>
+          <span class="species-desc">Fires rapid synthetic event bursts.</span>
+        </div>
+        <div class="option">
+          <input id="daffy" name="species" type="checkbox" checked />
+          <label for="daffy">Daffy</label>
+          <span class="species-desc">Enters chaotic unicode input.</span>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h2>Mogwais</h2>
+        <div class="option">
+          <input id="alert" name="mogwais" type="checkbox" checked />
           <label for="alert">Alert</label>
-      </div>
-      <div>
-          <input id="fps" name="species" type="checkbox" checked />
+          <span class="species-desc">Raises alerts on breakage.</span>
+        </div>
+        <div class="option">
+          <input id="fps" name="mogwais" type="checkbox" checked />
           <label for="fps">Fps</label>
-      </div>
-      <div>
-          <input id="gizmo" name="species" type="checkbox" checked />
+          <span class="species-desc">Monitors frames per second.</span>
+        </div>
+        <div class="option">
+          <input id="gizmo" name="mogwais" type="checkbox" checked />
           <label for="gizmo">Gizmo</label>
-      </div>
-    </div>
-    <div>
-      <h2>Strategies</h2>
-      <div>
+          <span class="species-desc">Logs gremlin activity.</span>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h2>Strategies</h2>
+        <div class="option">
           <input id="distribution" name="strategy" type="checkbox" checked />
           <label for="distribution">Distribution</label>
-      </div>
-      <div>
+          <span class="species-desc">Spreads attacks over time.</span>
+        </div>
+        <div class="option">
           <input id="allTogether" name="strategy" type="checkbox" />
           <label for="allTogether">All Together</label>
-      </div>
-      <div>
+          <span class="species-desc">Unleashes everything at once.</span>
+        </div>
+        <div class="option">
           <input id="bySpecies" name="strategy" type="checkbox" />
           <label for="bySpecies">By Species</label>
-      </div>
-    </div>
-    <button type="submit">Configure Strategy</button>
-  </form>
+          <span class="species-desc">Attacks species by species.</span>
+        </div>
+      </section>
+
+      <button type="submit">Configure Strategy</button>
+    </form>
+
+    <footer class="spike-footer">
+      <img class="footer-icon" src="assets/gizmo.svg" alt="">
+      <span class="glitch">STAY GOLDEN</span>
+    </footer>
+  </main>
 </body>
 </html>

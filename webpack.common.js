@@ -19,8 +19,10 @@ module.exports = {
       patterns: [
         { from: 'src/manifest.json', to: 'manifest.json' },
         { from: 'src/icons', to: 'icons' },
-        { from: 'node_modules/gremlins.js/dist/gremlins.min.js', to: 'gremlins.min.js' },
+        { from: 'node_modules/futterman.js/dist/futterman.min.js', to: 'futterman.min.js' },
         { from: 'src/popup/popup.css', to: 'popup.css' },
+        { from: 'src/popup/assets', to: 'assets' },
+        { from: 'src/popup/fonts', to: 'fonts' },
         // Add any other static assets that need to be copied to the output directory
       ]
     }),
@@ -52,7 +54,7 @@ module.exports = {
   },
   resolve: {
     alias: {
-      'gremlins.js': path.resolve(__dirname, 'node_modules/gremlins.js/dist/gremlins.min.js')
+      'futterman.js': path.resolve(__dirname, 'node_modules/futterman.js/dist/futterman.min.js')
     }
   }
 };
