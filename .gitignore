@@ -130,4 +130,22 @@ dist
 .pnp.*
 
 # chrome extension dist
-dist
+dist/
+prod-dist/
+prod-dist-v1.zip
+prod-dist/background.bundle.js
+prod-dist/content.bundle.js
+prod-dist/popup.bundle.js
+prod-dist/popup.html
+prod-dist-v1.zip
+prod-dist/background.bundle.js
+prod-dist/content.bundle.js
+prod-dist/popup.bundle.js
+prod-dist/popup.html
+prod-dist-v1.zip
+prod-dist/background.bundle.js
+prod-dist/content.bundle.js
+
+
+#Ignore vscode AI rules
+.github/instructions/codacy.instructions.md
