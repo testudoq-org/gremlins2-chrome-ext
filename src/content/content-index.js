@@ -1,10 +1,25 @@
-// context-index.js (content.bundle.js)
+// content-index.js (content.bundle.js)
 import './gremlins.min.js'; // Adjust the path if necessary
 
 console.log('Gremlins.min.js loaded');
 
 let horde = null;
 let attackTimeout = null;
+
+// Map an attack type to a gremlins strategy, falling back to distribution
+// when the requested attack type has no matching strategy.
+function buildStrategies(attackType) {
+  const strategies = [];
+  const strategyFactory = attackType ? gremlins.strategies[attackType] : undefined;
+
+  if (typeof strategyFactory === 'function') {
+    strategies.push(strategyFactory({}));
+  } else {
+    strategies.push(gremlins.strategies.distribution({ delay: 100 }));
+  }
+
+  return strategies;
+}
 
 // Function to start Gremlins.js horde with a specified attack duration
 function startGremlins(attackDuration) {
@@ -35,6 +50,26 @@ function startGremlins(attackDuration) {
   console.log('Gremlins.js horde started');
 }
 
+// Configure and start a specific attack type, replacing any running horde.
+function configureAttack(attackType) {
+  if (attackTimeout) {
+    clearTimeout(attackTimeout);
+    attackTimeout = null;
+  }
+
+  if (horde) {
+    horde.stop();
+    horde = null;
+  }
+
+  const strategies = buildStrategies(attackType);
+
+  horde = gremlins.createHorde({ strategies });
+  horde.unleash();
+
+  console.log(`Gremlins.js ${attackType} attack configured and started`);
+}
+
 // Function to stop Gremlins.js horde
 function stopGremlins() {
   if (horde) {
@@ -57,7 +92,12 @@ function stopGremlins() {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.command === 'startGremlins') {
     startGremlins(message.attackDuration);
+  } else if (message.command === 'configureAttack') {
+    configureAttack(message.attackType);
   } else if (message.command === 'stopGremlins') {
     stopGremlins();
   }
 });
+
+// Export functions for testing or use in other modules
+export { startGremlins, stopGremlins, configureAttack };

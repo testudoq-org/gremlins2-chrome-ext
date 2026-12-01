@@ -1,300 +1,368 @@
 # Security and Compatibility Analysis for Gremlins Chrome Extension
 
-## Critical Security Enhancements
+## 1. Cross-Browser Compatibility
 
-### 1. Message Handling and Content Script Security
-
-#### Current Vulnerabilities
-- Lack of message payload validation
-- Missing origin checks for cross-frame communication
-- Insufficient CSP restrictions on injected scripts
-
-#### Required Changes
-
-1. **Enhanced Message Validation Layer**
+### Canvas and WebAssembly Support
 ```javascript
-// messageValidator.js
-const validateMessage = (message, sender) => {
-  // Validate sender origin
-  if (!sender.origin || !isAllowedOrigin(sender.origin)) {
-    throw new Error(`Invalid message origin: ${sender.origin}`);
+// canvasCompatibility.js
+class CanvasFeatureDetector {
+  static checkWebGLSupport() {
+    const canvas = document.createElement('canvas');
+    return {
+      webgl: !!canvas.getContext('webgl'),
+      webgl2: !!canvas.getContext('webgl2')
+    };
   }
 
-  // Validate message structure
-  if (!message || typeof message !== 'object') {
-    throw new Error('Invalid message format');
-  }
-
-  // Validate command type
-  if (!message.command || typeof message.command !== 'string') {
-    throw new Error('Invalid command format');
-  }
-
-  // Sanitize attack duration
-  if (message.attackDuration) {
-    const duration = parseInt(message.attackDuration);
-    if (isNaN(duration) || duration < 1 || duration > 60) {
-      throw new Error('Invalid attack duration');
+  static checkWasmSupport() {
+    try {
+      if (typeof WebAssembly === 'object') {
+        const module = new WebAssembly.Module(new Uint8Array([
+          0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00
+        ]));
+        return new WebAssembly.Instance(module) instanceof WebAssembly.Instance;
+      }
+    } catch (e) {
+      console.warn('WebAssembly not supported:', e);
     }
-    message.attackDuration = duration;
+    return false;
   }
+}
 
-  return message;
-};
+// Feature detection implementation
+const initCompatibilityCheck = () => {
+  const features = {
+    canvas: CanvasFeatureDetector.checkWebGLSupport(),
+    wasm: CanvasFeatureDetector.checkWasmSupport()
+  };
 
-const isAllowedOrigin = (origin) => {
-  const allowedOrigins = [
-    chrome.runtime.getURL(''),
-    'https://your-allowed-domain.com'
-  ];
-  return allowedOrigins.includes(origin);
+  if (!features.wasm) {
+    // Fallback to asm.js or alternative implementation
+    useAsmJSFallback();
+  }
 };
 ```
 
-2. **Strict Content Security Policy**
+### Browser API Polyfills
+```javascript
+// browserPolyfills.js
+const browserAPI = {
+  runtime: {
+    sendMessage: (chrome?.runtime?.sendMessage || browser?.runtime?.sendMessage).bind(chrome?.runtime || browser?.runtime),
+    onMessage: {
+      addListener: listener => {
+        const wrappedListener = (message, sender, sendResponse) => {
+          const response = listener(message, sender);
+          if (response instanceof Promise) {
+            response.then(sendResponse);
+            return true;
+          }
+          return false;
+        };
+        (chrome?.runtime?.onMessage || browser?.runtime?.onMessage)
+          .addListener(wrappedListener);
+      }
+    }
+  },
+  tabs: {
+    query: (chrome?.tabs?.query || browser?.tabs?.query).bind(chrome?.tabs || browser?.tabs)
+  }
+};
+```
+
+## 2. Enhanced Content Security Policy
+
+### Updated CSP Configuration
 ```json
 {
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none';",
-    "sandbox": "sandbox allow-scripts allow-forms; script-src 'self'; worker-src 'none';"
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://*.trusted-domain.com; media-src 'self' https://*.trusted-domain.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none';",
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';"
   }
 }
 ```
 
-3. **Frame Communication Security**
+### WebSocket Security Handler
 ```javascript
-// Secure message dispatcher
-const secureDispatch = (tabId, message) => {
-  return new Promise((resolve, reject) => {
-    chrome.tabs.sendMessage(tabId, message, {
-      frameId: 0  // Only send to main frame
-    }, response => {
-      if (chrome.runtime.lastError) {
-        reject(chrome.runtime.lastError);
-        return;
+// websocketSecurity.js
+class SecureWebSocketHandler {
+  constructor(url, options = {}) {
+    this.url = url;
+    this.options = {
+      reconnectAttempts: 3,
+      reconnectDelay: 1000,
+      protocols: [],
+      ...options
+    };
+    this.ws = null;
+    this.reconnectCount = 0;
+  }
+
+  connect() {
+    return new Promise((resolve, reject) => {
+      try {
+        this.ws = new WebSocket(this.url, this.options.protocols);
+        this.setupEventHandlers(resolve, reject);
+      } catch (error) {
+        reject(new Error(`WebSocket connection failed: ${error.message}`));
       }
-      resolve(response);
     });
-  });
-};
+  }
+
+  setupEventHandlers(resolve, reject) {
+    this.ws.onopen = () => {
+      this.reconnectCount = 0;
+      resolve(this.ws);
+    };
+
+    this.ws.onclose = (event) => {
+      if (!event.wasClean && this.reconnectCount < this.options.reconnectAttempts) {
+        setTimeout(() => this.reconnect(), this.options.reconnectDelay);
+      }
+    };
+
+    this.ws.onerror = (error) => {
+      reject(new Error(`WebSocket error: ${error.message}`));
+    };
+  }
+
+  reconnect() {
+    this.reconnectCount++;
+    this.connect().catch(console.error);
+  }
+
+  close() {
+    if (this.ws) {
+      this.ws.close();
+      this.ws = null;
+    }
+  }
+}
 ```
 
-### 2. Object Lifecycle Management
+## 3. Resource Management
 
-#### Current Issues
-- Uncleaned event listeners
-- Potential memory leaks in long-running operations
-- Missing null checks in critical paths
-
-#### Required Changes
-
-1. **Resource Cleanup Manager**
+### Memory Management
 ```javascript
-// resourceManager.js
-class ResourceManager {
-  constructor() {
-    this.resources = new Set();
-    this.listeners = new Map();
+// memoryManager.js
+class MemoryManager {
+  constructor(options = {}) {
+    this.options = {
+      maxCacheSize: 50 * 1024 * 1024, // 50MB
+      cleanupInterval: 60000, // 1 minute
+      ...options
+    };
+    this.cache = new Map();
+    this.totalSize = 0;
+    this.startCleanupInterval();
   }
 
-  trackResource(resource, cleanup) {
-    this.resources.add({ resource, cleanup });
-  }
-
-  addListener(target, event, handler) {
-    if (!this.listeners.has(target)) {
-      this.listeners.set(target, new Map());
+  allocate(key, data) {
+    const size = this.getObjectSize(data);
+    
+    if (this.totalSize + size > this.options.maxCacheSize) {
+      this.cleanup();
     }
-    const targetListeners = this.listeners.get(target);
-    targetListeners.set(event, handler);
-    target.addEventListener(event, handler);
+
+    if (size > this.options.maxCacheSize) {
+      throw new Error('Data size exceeds maximum cache size');
+    }
+
+    this.cache.set(key, {
+      data,
+      size,
+      lastAccessed: Date.now()
+    });
+    this.totalSize += size;
   }
 
   cleanup() {
-    // Clean up resources
-    for (const {resource, cleanup} of this.resources) {
-      try {
-        cleanup(resource);
-      } catch (error) {
-        console.error('Resource cleanup failed:', error);
-      }
+    const entries = Array.from(this.cache.entries())
+      .sort(([,a], [,b]) => a.lastAccessed - b.lastAccessed);
+    
+    while (this.totalSize > this.options.maxCacheSize * 0.8 && entries.length) {
+      const [key, entry] = entries.shift();
+      this.cache.delete(key);
+      this.totalSize -= entry.size;
     }
-    this.resources.clear();
-
-    // Remove event listeners
-    for (const [target, events] of this.listeners) {
-      for (const [event, handler] of events) {
-        target.removeEventListener(event, handler);
-      }
-    }
-    this.listeners.clear();
-  }
-}
-
-// Usage in popup.js
-const resourceManager = new ResourceManager();
-
-document.addEventListener('DOMContentLoaded', function() {
-  const gremlinsButton = document.getElementById('gremlinsButton');
-  if (gremlinsButton) {
-    const handler = () => toggleGremlins();
-    resourceManager.addListener(gremlinsButton, 'click', handler);
-  }
-});
-
-// Clean up when popup closes
-window.addEventListener('unload', () => {
-  resourceManager.cleanup();
-});
-```
-
-2. **Enhanced Message Handler Lifecycle**
-```javascript
-class MessageHandler {
-  #handlers = new Map();
-  #active = true;
-
-  constructor() {
-    this.boundListener = this.handleMessage.bind(this);
-    chrome.runtime.onMessage.addListener(this.boundListener);
   }
 
-  registerHandler(command, handler) {
-    this.#handlers.set(command, handler);
-  }
-
-  async handleMessage(message, sender, sendResponse) {
-    if (!this.#active) return;
-
-    try {
-      const validatedMessage = validateMessage(message, sender);
-      const handler = this.#handlers.get(validatedMessage.command);
+  getObjectSize(obj) {
+    const seen = new WeakSet();
+    const calculateSize = (value) => {
+      if (value === null) return 0;
       
-      if (!handler) {
-        throw new Error(`No handler for command: ${validatedMessage.command}`);
+      const type = typeof value;
+      if (type !== 'object') {
+        return type === 'string' ? value.length * 2 : 8;
       }
-
-      const response = await handler(validatedMessage, sender);
-      sendResponse(response);
-    } catch (error) {
-      console.error('Message handling error:', error);
-      sendResponse({ error: error.message });
-    }
+      
+      if (seen.has(value)) return 0;
+      seen.add(value);
+      
+      return Object.entries(value).reduce((total, [key, val]) => {
+        return total + key.length * 2 + calculateSize(val);
+      }, 0);
+    };
+    
+    return calculateSize(obj);
   }
 
   dispose() {
-    this.#active = false;
-    chrome.runtime.onMessage.removeListener(this.boundListener);
-    this.#handlers.clear();
+    clearInterval(this.cleanupInterval);
+    this.cache.clear();
+    this.totalSize = 0;
+  }
+
+  startCleanupInterval() {
+    this.cleanupInterval = setInterval(() => {
+      this.cleanup();
+    }, this.options.cleanupInterval);
   }
 }
 ```
 
-### 3. Security Unit Tests
+### Concurrent Request Handler
+```javascript
+// requestHandler.js
+class ConcurrentRequestHandler {
+  constructor(options = {}) {
+    this.options = {
+      maxConcurrent: 5,
+      timeout: 30000,
+      retryAttempts: 3,
+      ...options
+    };
+    this.queue = [];
+    this.active = new Set();
+  }
+
+  async enqueue(request) {
+    if (this.active.size >= this.options.maxConcurrent) {
+      await new Promise(resolve => this.queue.push(resolve));
+    }
+
+    try {
+      return await this.executeRequest(request);
+    } finally {
+      this.processQueue();
+    }
+  }
+
+  async executeRequest(request) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.options.timeout);
+    
+    try {
+      const response = await this.executeWithRetry(request, controller.signal);
+      clearTimeout(timeoutId);
+      return response;
+    } finally {
+      this.active.delete(request);
+    }
+  }
+
+  async executeWithRetry(request, signal, attempt = 1) {
+    try {
+      const response = await fetch(request, { signal });
+      if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
+      return response;
+    } catch (error) {
+      if (attempt >= this.options.retryAttempts) throw error;
+      await new Promise(r => setTimeout(r, Math.pow(2, attempt) * 1000));
+      return this.executeWithRetry(request, signal, attempt + 1);
+    }
+  }
+
+  processQueue() {
+    if (this.queue.length > 0 && this.active.size < this.options.maxConcurrent) {
+      const next = this.queue.shift();
+      next();
+    }
+  }
+}
+```
+
+## 4. Security Test Suite
 
 ```javascript
-// __tests__/security.test.js
-describe('Message Validation', () => {
-  test('should reject messages from unauthorized origins', () => {
-    const message = { command: 'startGremlins' };
-    const sender = { origin: 'https://malicious-site.com' };
-    
-    expect(() => validateMessage(message, sender))
-      .toThrow('Invalid message origin');
+// __tests__/security/wasmSecurity.test.js
+describe('WebAssembly Security', () => {
+  test('should detect WASM support', () => {
+    expect(CanvasFeatureDetector.checkWasmSupport()).toBeDefined();
   });
 
-  test('should sanitize attack duration', () => {
-    const message = { 
-      command: 'startGremlins',
-      attackDuration: '30.5'
-    };
-    const sender = { 
-      origin: chrome.runtime.getURL('') 
-    };
-
-    const validated = validateMessage(message, sender);
-    expect(validated.attackDuration).toBe(30);
+  test('should fall back gracefully when WASM is unavailable', () => {
+    global.WebAssembly = undefined;
+    expect(() => initCompatibilityCheck()).not.toThrow();
   });
 });
 
-describe('Resource Management', () => {
-  let resourceManager;
-  
+// __tests__/security/websocket.test.js
+describe('WebSocket Security', () => {
+  let wsHandler;
+
   beforeEach(() => {
-    resourceManager = new ResourceManager();
+    wsHandler = new SecureWebSocketHandler('wss://test.com');
   });
 
-  test('should clean up all resources', () => {
-    const mockResource = { dispose: jest.fn() };
-    resourceManager.trackResource(mockResource, r => r.dispose());
-    
-    resourceManager.cleanup();
-    expect(mockResource.dispose).toHaveBeenCalled();
+  test('should enforce secure WebSocket protocol', () => {
+    expect(() => new SecureWebSocketHandler('ws://test.com'))
+      .toThrow('WebSocket must use wss:// protocol');
   });
 
-  test('should remove all event listeners', () => {
-    const mockElement = {
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn()
-    };
+  test('should handle connection failures', async () => {
+    await expect(wsHandler.connect()).rejects.toThrow();
+  });
+});
 
-    const handler = () => {};
-    resourceManager.addListener(mockElement, 'click', handler);
-    resourceManager.cleanup();
+// __tests__/security/memory.test.js
+describe('Memory Management', () => {
+  let memoryManager;
 
-    expect(mockElement.removeEventListener)
-      .toHaveBeenCalledWith('click', handler);
+  beforeEach(() => {
+    memoryManager = new MemoryManager({ maxCacheSize: 1024 });
+  });
+
+  test('should enforce memory limits', () => {
+    const largeData = new Array(1025).fill('x').join('');
+    expect(() => memoryManager.allocate('test', largeData))
+      .toThrow('Data size exceeds maximum cache size');
+  });
+
+  test('should cleanup old entries', () => {
+    for (let i = 0; i < 100; i++) {
+      memoryManager.allocate(`key${i}`, 'x'.repeat(10));
+    }
+    expect(memoryManager.totalSize).toBeLessThan(memoryManager.options.maxCacheSize);
   });
 });
 ```
 
-## Implementation Steps
+## Implementation Priorities
+
+### Critical (Immediate Action Required)
+1. Implement enhanced CSP headers with WebSocket and media configurations
+2. Add WebAssembly security checks and fallbacks
+3. Implement memory management system
+4. Add secure WebSocket handler
 
 ### High Priority
-1. Implement message validation layer
-   - Add validateMessage utility
-   - Integrate with all message handlers
-   - Add origin validation
-
-2. Update manifest with strict CSP
-   - Add CSP definitions
-   - Test extension functionality under restrictions
-   - Verify script execution constraints
-
-3. Implement resource management
-   - Add ResourceManager class
-   - Convert existing resource handling
-   - Add cleanup triggers
+1. Implement cross-browser compatibility layer
+2. Add concurrent request handler
+3. Implement comprehensive security tests
 
 ### Medium Priority
-1. Add security unit tests
-   - Message validation tests
-   - Resource cleanup tests
-   - Cross-frame communication tests
+1. Add resource cleanup routines
+2. Implement browser polyfills
+3. Add error boundary implementations
 
-2. Frame communication hardening
-   - Implement secureDispatch
-   - Add frame targeting validation
-   - Test cross-frame scenarios
-
-3. Object lifecycle improvements
-   - Add MessageHandler class
-   - Convert existing handlers
-   - Implement disposal patterns
-
-### Low Priority
-1. Additional security measures
-   - Add request rate limiting
-   - Implement logging and monitoring
-   - Add error reporting
-
-## Verification Checklist
-
-- [ ] Message validation catches malformed inputs
-- [ ] CSP blocks unauthorized scripts
-- [ ] Resources are properly cleaned up
-- [ ] Event listeners are removed
-- [ ] Cross-frame communication is secure
-- [ ] All tests pass
-- [ ] Memory usage remains stable
-- [ ] Error handling is comprehensive
+## Verification Steps
+1. Run security test suite
+2. Verify CSP headers in browsers
+3. Test WebSocket connections
+4. Monitor memory usage under load
+5. Verify cross-browser functionality
+6. Test concurrent request handling
+7. Validate error handling
+8. Check resource cleanup

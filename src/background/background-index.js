@@ -1,10 +1,16 @@
 // background-index.js (background.js)
 
-chrome.runtime.onInstalled.addListener(() => {
-  // Create the context menu items
+// Create the context menu items available from the right-click menu.
+function setupContextMenus() {
   chrome.contextMenus.create({
     id: 'launch-gremlins',
     title: 'Launch Full Gremlin Horde',
+    contexts: ['all']
+  });
+
+  chrome.contextMenus.create({
+    id: 'open-popup',
+    title: 'Configure Gremlins',
     contexts: ['all']
   });
 
@@ -13,44 +19,93 @@ chrome.runtime.onInstalled.addListener(() => {
     title: 'Stop Gremlins',
     contexts: ['all']
   });
-});
+}
 
-// Listen for context menu item clicks
-chrome.contextMenus.onClicked.addListener((info, tab) => {
+// Inject the content script into the active tab and forward a command to it.
+function injectAndSend(tabId, message) {
+  chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['content.bundle.js'],
+    runAt: 'document_start'
+  }, () => {
+    // Injection callback intentionally empty; message is sent immediately after.
+  });
+
+  chrome.tabs.sendMessage(tabId, message);
+}
+
+// Handle a context menu item click.
+function handleContextMenuClick(info, tab) {
   switch (info.menuItemId) {
     case 'launch-gremlins':
-      // Default attack duration is 15 seconds for context menu launch
+      // Default attack duration is 15 seconds for context menu launch.
+      chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ['content.bundle.js']
+      });
       chrome.tabs.sendMessage(tab.id, { command: 'startGremlins', attackDuration: 15 });
       break;
 
     case 'open-popup':
-      chrome.windows.create({
-        url: chrome.runtime.getURL('popup.html'),
-        type: 'popup',
-        width: 181.6, 
-        height: 686.8, 
-        focused: true
-    });
+      chrome.tabs.create({
+        url: chrome.runtime.getURL('popup.html')
+      });
       break;
 
     case 'stop-gremlins':
-      chrome.tabs.sendMessage(tab.id, { command: 'stopGremlins' });
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs.length > 0) {
+          chrome.tabs.sendMessage(tabs[0].id, { command: 'stopGremlins' });
+        }
+      });
       break;
 
     default:
       console.error('Unknown menu item clicked:', info.menuItemId);
   }
+}
+
+// Handle runtime messages that should be forwarded to the active tab.
+function handleRuntimeMessages(message) {
+  switch (message.command) {
+    case 'startGremlins':
+    case 'configureAttack':
+    case 'stopGremlins':
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs.length === 0) {
+          return;
+        }
+        injectAndSend(tabs[0].id, message);
+      });
+      break;
+
+    case 'reloadExtension':
+      chrome.runtime.reload();
+      break;
+
+    case 'updateToggleButtonText':
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs.length > 0) {
+          chrome.tabs.sendMessage(tabs[0].id, message);
+        }
+      });
+      break;
+
+    default:
+      console.error('Unknown message command:', message.command);
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  setupContextMenus();
 });
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.command === 'reloadExtension') {
-    chrome.runtime.reload();
-  }
-  if (message.command === 'updateToggleButtonText') {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (tabs.length > 0) {
-        chrome.tabs.sendMessage(tabs[0].id, message);
-      }
-    });
-  }
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  handleContextMenuClick(info, tab);
 });
+
+chrome.runtime.onMessage.addListener((message) => {
+  handleRuntimeMessages(message);
+});
+
+export { setupContextMenus, handleContextMenuClick, handleRuntimeMessages };

@@ -69,9 +69,11 @@ function toggleGremlins() {
   }
 }
 
-function launchGremlins() {
+function launchGremlins(attackDuration) {
   const attackDurationElement = document.getElementById('attackDuration');
-  const attackDuration = attackDurationElement ? parseInt(attackDurationElement.value, 10) : 15;
+  const duration = attackDuration !== undefined
+    ? attackDuration
+    : (attackDurationElement ? parseInt(attackDurationElement.value, 10) : 15);
 
   chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
     if (tabs.length === 0) {
@@ -94,12 +96,51 @@ function launchGremlins() {
       // Send the message to start Gremlins after script injection
       chrome.tabs.sendMessage(tab.id, {
         command: 'startGremlins',
-        attackDuration: attackDuration
+        attackDuration: duration
       }, function (response) {
         if (chrome.runtime.lastError) {
           console.warn(chrome.runtime.lastError.message);
         } else {
           console.log('Gremlins started:', response);
+          attacking = true;
+          updateButtonText();
+        }
+      });
+    });
+  });
+}
+
+// Alias kept for callers/tests that reference startGremlins directly.
+function startGremlins(attackDuration) {
+  launchGremlins(attackDuration);
+}
+
+// Configure a specific attack type on the active tab.
+function configureAttack(attackType) {
+  chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+    if (tabs.length === 0) {
+      console.error('No active tabs found');
+      return;
+    }
+    const tab = tabs[0];
+
+    chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['content.bundle.js']
+    }, () => {
+      if (chrome.runtime.lastError) {
+        console.error('Script injection failed: ', chrome.runtime.lastError.message);
+        return;
+      }
+
+      chrome.tabs.sendMessage(tab.id, {
+        command: 'configureAttack',
+        attackType: attackType
+      }, function (response) {
+        if (chrome.runtime.lastError) {
+          console.warn(chrome.runtime.lastError.message);
+        } else {
+          console.log('Gremlins configured:', response);
           attacking = true;
           updateButtonText();
         }
@@ -161,4 +202,12 @@ function exportLogs() {
 }
 
 // Export functions for testing or use in other modules
-export { toggleGremlins, launchGremlins, stopGremlins, updateButtonText, exportLogs };
+export {
+  toggleGremlins,
+  launchGremlins,
+  startGremlins,
+  configureAttack,
+  stopGremlins,
+  updateButtonText,
+  exportLogs
+};

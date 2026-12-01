@@ -113,4 +113,90 @@ describe('background-index', () => {
     );
     expect(tabsSendMessageMock).toHaveBeenCalledWith(tab.id, { command: 'stopGremlins' });
   });
+
+  test('reloads the extension on reloadExtension message', () => {
+    chrome.runtime.reload = jest.fn();
+
+    handleRuntimeMessages({ command: 'reloadExtension' });
+
+    expect(chrome.runtime.reload).toHaveBeenCalled();
+  });
+
+  test('forwards updateToggleButtonText to the active tab', () => {
+    const tabsQueryMock = chrome.tabs.query;
+    const tabsSendMessageMock = chrome.tabs.sendMessage;
+    const tab = { id: 1 };
+    tabsQueryMock.mockImplementation((queryInfo, callback) => callback([tab]));
+
+    const message = { command: 'updateToggleButtonText', attacking: false };
+    handleRuntimeMessages(message);
+
+    expect(tabsSendMessageMock).toHaveBeenCalledWith(tab.id, message);
+  });
+
+  test('does nothing when no active tab is found for a forwarded command', () => {
+    const executeScriptMock = chrome.scripting.executeScript;
+    chrome.tabs.query.mockImplementation((queryInfo, callback) => callback([]));
+
+    handleRuntimeMessages({ command: 'startGremlins' });
+
+    expect(executeScriptMock).not.toHaveBeenCalled();
+  });
+
+  test('logs an error for an unknown runtime command', () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    handleRuntimeMessages({ command: 'nonsense' });
+
+    expect(consoleError).toHaveBeenCalledWith('Unknown message command:', 'nonsense');
+    consoleError.mockRestore();
+  });
+
+  test('logs an error for an unknown context menu item', () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    handleContextMenuClick({ menuItemId: 'nonsense' });
+
+    expect(consoleError).toHaveBeenCalledWith('Unknown menu item clicked:', 'nonsense');
+    consoleError.mockRestore();
+  });
+
+  test('does not send a stop message when no active tab is found', () => {
+    const tabsSendMessageMock = chrome.tabs.sendMessage;
+    chrome.tabs.query.mockImplementation((queryInfo, callback) => callback([]));
+
+    handleContextMenuClick({ menuItemId: 'stop-gremlins' });
+
+    expect(tabsSendMessageMock).not.toHaveBeenCalled();
+  });
+
+  test('wires the install, click and message listeners on load', () => {
+    jest.resetModules();
+
+    const onInstalled = jest.fn();
+    const onClicked = jest.fn();
+    const onMessage = jest.fn();
+    chrome.runtime.onInstalled.addListener = onInstalled;
+    chrome.contextMenus.onClicked.addListener = onClicked;
+    chrome.runtime.onMessage.addListener = onMessage;
+    chrome.runtime.reload = jest.fn();
+
+    require('../src/background/background-index');
+
+    expect(onInstalled).toHaveBeenCalledWith(expect.any(Function));
+    expect(onClicked).toHaveBeenCalledWith(expect.any(Function));
+    expect(onMessage).toHaveBeenCalledWith(expect.any(Function));
+
+    // Invoke the registered listeners to cover their wiring.
+    onInstalled.mock.calls[0][0]();
+    expect(chrome.contextMenus.create).toHaveBeenCalledTimes(3);
+
+    onClicked.mock.calls[0][0]({ menuItemId: 'open-popup' });
+    expect(chrome.tabs.create).toHaveBeenCalledWith({
+      url: chrome.runtime.getURL('popup.html')
+    });
+
+    onMessage.mock.calls[0][0]({ command: 'reloadExtension' });
+    expect(chrome.runtime.reload).toHaveBeenCalled();
+  });
 });

@@ -7,7 +7,8 @@ module.exports = {
   },
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
-    '^mockChrome$': '<rootDir>/test/mockChrome.js'
+    '^mockChrome$': '<rootDir>/test/mockChrome.js',
+    'gremlins\\.min\\.js$': '<rootDir>/test/gremlinsMock.js'
   },
   setupFiles: ['<rootDir>/test/jest.setup.js'], // Add this line
   coverageDirectory: 'coverage',
