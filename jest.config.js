@@ -13,6 +13,7 @@ module.exports = {
   setupFiles: ['<rootDir>/test/jest.setup.js'], // Add this line
   coverageDirectory: 'coverage',
   collectCoverage: true,
+  collectCoverageFrom: ['src/**/*.js', '!src/content/gremlins.min.js'],
   coverageReporters: ['json', 'lcov', 'text', 'clover'],
   coverageThreshold: {
     global: {

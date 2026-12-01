@@ -9,7 +9,7 @@
     "build:dev": "npm run prebuild && webpack --config webpack.dev.js",
     "build:prod": "npm run prebuild && webpack --config webpack.prod.js",
     "crap": "crap4js",
-    "dry": "dry4js src --threshold 0.9 --format json",
+    "dry": "dry4js src --threshold 0.9 --format json --fail-on-duplicates",
     "quality": "npm test && npm run crap && npm run dry"
   },
   "crap": {

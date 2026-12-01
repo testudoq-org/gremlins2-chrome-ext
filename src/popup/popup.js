@@ -41,13 +41,13 @@ document.addEventListener('DOMContentLoaded', function () {
   // Update the button text on load
   updateButtonText();
 
-    // Add event listener for message from context script
-    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      if (message.command === 'updateToggleButtonText') {
-        attacking = message.attacking;
-        updateButtonText();
-      }
-    });
+  // Wire the strategy configuration form.
+  const gremlinForm = document.getElementById('gremlin-form');
+  if (gremlinForm) {
+    gremlinForm.addEventListener('submit', handleStrategySubmit);
+  } else {
+    console.error('Gremlin form not found.');
+  }
 
 });
 
@@ -67,6 +67,19 @@ function toggleGremlins() {
   } else {
     launchGremlins();
   }
+}
+
+// Send a command to the active tab and handle the response uniformly.
+function sendCommand(tabId, message, successLabel, attackingState) {
+  chrome.tabs.sendMessage(tabId, message, function (response) {
+    if (chrome.runtime.lastError) {
+      console.warn(chrome.runtime.lastError.message);
+      return;
+    }
+    console.log(successLabel, response);
+    attacking = attackingState;
+    updateButtonText();
+  });
 }
 
 function launchGremlins(attackDuration) {
@@ -94,18 +107,7 @@ function launchGremlins(attackDuration) {
       }
 
       // Send the message to start Gremlins after script injection
-      chrome.tabs.sendMessage(tab.id, {
-        command: 'startGremlins',
-        attackDuration: duration
-      }, function (response) {
-        if (chrome.runtime.lastError) {
-          console.warn(chrome.runtime.lastError.message);
-        } else {
-          console.log('Gremlins started:', response);
-          attacking = true;
-          updateButtonText();
-        }
-      });
+      sendCommand(tab.id, { command: 'startGremlins', attackDuration: duration }, 'Gremlins started:', true);
     });
   });
 }
@@ -115,8 +117,15 @@ function startGremlins(attackDuration) {
   launchGremlins(attackDuration);
 }
 
-// Configure a specific attack type on the active tab.
-function configureAttack(attackType) {
+// Read the selected strategy from the form and apply it.
+function handleStrategySubmit(event) {
+  event.preventDefault();
+  const selected = document.querySelector('input[name="strategy"]:checked');
+  configureStrategy(selected ? selected.id : 'distribution');
+}
+
+// Configure a specific strategy on the active tab.
+function configureStrategy(strategy) {
   chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
     if (tabs.length === 0) {
       console.error('No active tabs found');
@@ -133,18 +142,7 @@ function configureAttack(attackType) {
         return;
       }
 
-      chrome.tabs.sendMessage(tab.id, {
-        command: 'configureAttack',
-        attackType: attackType
-      }, function (response) {
-        if (chrome.runtime.lastError) {
-          console.warn(chrome.runtime.lastError.message);
-        } else {
-          console.log('Gremlins configured:', response);
-          attacking = true;
-          updateButtonText();
-        }
-      });
+      sendCommand(tab.id, { command: 'configureStrategy', strategy }, 'Gremlins configured:', true);
     });
   });
 }
@@ -158,15 +156,7 @@ function stopGremlins() {
     }
     const tab = tabs[0];
 
-    chrome.tabs.sendMessage(tab.id, { command: 'stopGremlins' }, function (response) {
-      if (chrome.runtime.lastError) {
-        console.warn(chrome.runtime.lastError.message);
-      } else {
-        console.log('Gremlins stopped:', response);
-        attacking = false;
-        updateButtonText();
-      }
-    });
+    sendCommand(tab.id, { command: 'stopGremlins' }, 'Gremlins stopped:', false);
   });
 }
 
@@ -206,7 +196,7 @@ export {
   toggleGremlins,
   launchGremlins,
   startGremlins,
-  configureAttack,
+  configureStrategy,
   stopGremlins,
   updateButtonText,
   exportLogs

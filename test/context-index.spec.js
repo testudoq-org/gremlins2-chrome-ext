@@ -37,6 +37,7 @@ describe('content-index.js', () => {
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -83,34 +84,44 @@ describe('content-index.js', () => {
     expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith({ command: 'reloadExtension' });
   });
 
-  it('configures a known attack type using the matching strategy', () => {
-    content.configureAttack('distribution');
+  it('auto-stops the horde after the duration and notifies the toggle button', () => {
+    jest.useFakeTimers();
 
-    expect(global.gremlins.strategies.distribution).toHaveBeenCalled();
+    content.startGremlins(1);
+    jest.advanceTimersByTime(1000);
+
+    expect(mockHorde.stop).toHaveBeenCalled();
+    expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith({ command: 'updateToggleButtonText', attacking: false });
+  });
+
+  it('configures a known strategy using the matching factory with a delay', () => {
+    content.configureStrategy('distribution');
+
+    expect(global.gremlins.strategies.distribution).toHaveBeenCalledWith({ delay: 100 });
     expect(global.gremlins.createHorde).toHaveBeenCalledWith({
       strategies: [{ type: 'distribution' }]
     });
     expect(mockHorde.unleash).toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith('Gremlins.js distribution attack configured and started');
+    expect(console.log).toHaveBeenCalledWith('Gremlins.js distribution strategy configured and started');
   });
 
-  it('stops an existing horde before configuring a new attack', () => {
+  it('stops an existing horde before configuring a new strategy', () => {
     content.startGremlins(10);
     const previousHorde = mockHorde;
     const newHorde = { stop: jest.fn(), unleash: jest.fn() };
     global.gremlins.createHorde = jest.fn(() => newHorde);
 
-    content.configureAttack('distribution');
+    content.configureStrategy('distribution');
 
     expect(previousHorde.stop).toHaveBeenCalled();
     expect(newHorde.unleash).toHaveBeenCalled();
   });
 
-  it('falls back to distribution for an unknown attack type', () => {
-    content.configureAttack('clicker');
+  it('falls back to distribution for an unknown strategy', () => {
+    content.configureStrategy('clicker');
 
     expect(global.gremlins.strategies.distribution).toHaveBeenCalledWith({ delay: 100 });
-    expect(console.log).toHaveBeenCalledWith('Gremlins.js clicker attack configured and started');
+    expect(console.log).toHaveBeenCalledWith('Gremlins.js clicker strategy configured and started');
   });
 
   it('routes incoming startGremlins messages to startGremlins', () => {
@@ -120,10 +131,10 @@ describe('content-index.js', () => {
     expect(console.log).toHaveBeenCalledWith('Starting Gremlins.js horde on webpage with duration:', 15);
   });
 
-  it('routes incoming configureAttack messages to configureAttack', () => {
-    messageListener({ command: 'configureAttack', attackType: 'distribution' });
+  it('routes incoming configureStrategy messages to configureStrategy', () => {
+    messageListener({ command: 'configureStrategy', strategy: 'distribution' });
 
-    expect(console.log).toHaveBeenCalledWith('Gremlins.js distribution attack configured and started');
+    expect(console.log).toHaveBeenCalledWith('Gremlins.js distribution strategy configured and started');
   });
 
   it('routes incoming stopGremlins messages to stopGremlins', () => {

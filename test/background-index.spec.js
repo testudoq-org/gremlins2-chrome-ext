@@ -15,7 +15,9 @@ describe('background-index', () => {
     chrome.contextMenus.create = jest.fn();
     chrome.contextMenus.onClicked.addListener = jest.fn();
     chrome.runtime.onMessage.addListener = jest.fn();
-    chrome.scripting.executeScript = jest.fn();
+    chrome.scripting.executeScript = jest.fn((options, callback) => {
+      if (typeof callback === 'function') callback();
+    });
     chrome.tabs.create = jest.fn();
     chrome.tabs.query = jest.fn((queryInfo, callback) => callback([{ id: 1 }]));
     chrome.tabs.sendMessage = jest.fn();
@@ -54,7 +56,9 @@ describe('background-index', () => {
     expect(executeScriptMock).toHaveBeenCalledWith({
       target: { tabId: tab.id },
       files: ['content.bundle.js']
-    });
+    }, expect.any(Function));
+    // The start command is sent from inside the injection callback.
+    expect(tabsSendMessageMock).toHaveBeenCalledWith(tab.id, { command: 'startGremlins', attackDuration: 15 });
 
     handleContextMenuClick({ menuItemId: 'open-popup' });
     expect(tabsCreateMock).toHaveBeenCalledWith({
@@ -91,7 +95,7 @@ describe('background-index', () => {
     );
     expect(tabsSendMessageMock).toHaveBeenCalledWith(tab.id, { command: 'startGremlins' });
 
-    handleRuntimeMessages({ command: 'configureAttack' });
+    handleRuntimeMessages({ command: 'configureStrategy' });
     expect(executeScriptMock).toHaveBeenCalledWith(
       {
         target: { tabId: tab.id },
@@ -100,7 +104,7 @@ describe('background-index', () => {
       },
       expect.any(Function)
     );
-    expect(tabsSendMessageMock).toHaveBeenCalledWith(tab.id, { command: 'configureAttack' });
+    expect(tabsSendMessageMock).toHaveBeenCalledWith(tab.id, { command: 'configureStrategy' });
 
     handleRuntimeMessages({ command: 'stopGremlins' });
     expect(executeScriptMock).toHaveBeenCalledWith(

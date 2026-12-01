@@ -31,17 +31,19 @@ describe('popup.js', () => {
     }
   });
 
+  const baseBody = `
+    <input id="attackDuration" value="15" />
+    <button id="gremlinsButton">Start Gremlins</button>
+    <button id="exportLogsButton">Export Logs</button>
+  `;
+
   beforeEach(() => {
     jest.resetModules();
 
     chromeMock = buildChrome();
     global.chrome = chromeMock;
 
-    document.body.innerHTML = `
-      <input id="attackDuration" value="15" />
-      <button id="gremlinsButton">Start Gremlins</button>
-      <button id="exportLogsButton">Export Logs</button>
-    `;
+    document.body.innerHTML = baseBody;
 
     // Capture the DOMContentLoaded handler registered by popup.js.
     domContentLoaded = undefined;
@@ -63,7 +65,8 @@ describe('popup.js', () => {
     jest.restoreAllMocks();
   });
 
-  it('registers a runtime message listener on import', () => {
+  it('registers a single runtime message listener on import', () => {
+    expect(chromeMock.runtime.onMessage.addListener).toHaveBeenCalledTimes(1);
     expect(chromeMock.runtime.onMessage.addListener).toHaveBeenCalledWith(expect.any(Function));
   });
 
@@ -74,12 +77,40 @@ describe('popup.js', () => {
 
     expect(document.getElementById('attackDuration').value).toBe('15');
     expect(chromeMock.tabs.reload).toHaveBeenCalledWith(1);
-    expect(chromeMock.runtime.onMessage.addListener).toHaveBeenCalledTimes(2);
+    // The duplicate listener was removed, so DOMContentLoaded adds none.
+    expect(chromeMock.runtime.onMessage.addListener).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports missing elements on DOMContentLoaded', () => {
+    document.body.innerHTML = '';
+
+    domContentLoaded();
+
+    expect(console.error).toHaveBeenCalledWith('Attack duration element not found.');
+    expect(console.error).toHaveBeenCalledWith('Gremlins button not found.');
+    expect(console.error).toHaveBeenCalledWith('Export Logs button not found.');
+    expect(console.error).toHaveBeenCalledWith('Gremlin form not found.');
+  });
+
+  it('reports when no active tab is found while reloading', () => {
+    chromeMock.tabs.query.mockImplementation((queryInfo, callback) => callback([]));
+
+    domContentLoaded();
+
+    expect(console.error).toHaveBeenCalledWith('No active tabs found.');
   });
 
   it('updateButtonText reflects the attacking state', () => {
     popup.updateButtonText();
     expect(document.getElementById('gremlinsButton').textContent).toBe('Start Gremlins');
+  });
+
+  it('updateButtonText reports a missing button', () => {
+    document.body.innerHTML = '';
+
+    popup.updateButtonText();
+
+    expect(console.error).toHaveBeenCalledWith('Gremlins button not found.');
   });
 
   it('launchGremlins injects the content script and starts the horde', () => {
@@ -144,45 +175,80 @@ describe('popup.js', () => {
     }, expect.any(Function));
   });
 
-  it('configureAttack injects the content script and sends the attack type', () => {
-    popup.configureAttack('clicker');
+  it('configureStrategy injects the content script and sends the strategy', () => {
+    popup.configureStrategy('clicker');
 
     expect(chromeMock.scripting.executeScript).toHaveBeenCalledWith({
       target: { tabId: 1 },
       files: ['content.bundle.js']
     }, expect.any(Function));
     expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
-      command: 'configureAttack',
-      attackType: 'clicker'
+      command: 'configureStrategy',
+      strategy: 'clicker'
     }, expect.any(Function));
     expect(document.getElementById('gremlinsButton').textContent).toBe('Stop Gremlins');
   });
 
-  it('configureAttack reports when no active tab is found', () => {
+  it('configureStrategy reports when no active tab is found', () => {
     chromeMock.tabs.query.mockImplementation((queryInfo, callback) => callback([]));
 
-    popup.configureAttack('clicker');
+    popup.configureStrategy('clicker');
 
     expect(console.error).toHaveBeenCalledWith('No active tabs found');
   });
 
-  it('configureAttack reports a script injection failure', () => {
+  it('configureStrategy reports a script injection failure', () => {
     chromeMock.runtime.lastError = { message: 'injection boom' };
 
-    popup.configureAttack('clicker');
+    popup.configureStrategy('clicker');
 
     expect(console.error).toHaveBeenCalledWith('Script injection failed: ', 'injection boom');
   });
 
-  it('configureAttack warns when the response carries a lastError', () => {
+  it('configureStrategy warns when the response carries a lastError', () => {
     chromeMock.tabs.sendMessage.mockImplementation((tabId, message, callback) => {
       chromeMock.runtime.lastError = { message: 'send boom' };
       if (typeof callback === 'function') callback();
     });
 
-    popup.configureAttack('clicker');
+    popup.configureStrategy('clicker');
 
     expect(console.warn).toHaveBeenCalledWith('send boom');
+  });
+
+  it('submits the selected strategy from the form', () => {
+    document.body.innerHTML = `
+      ${baseBody}
+      <form id="gremlin-form">
+        <input id="distribution" name="strategy" type="checkbox" />
+        <input id="allTogether" name="strategy" type="checkbox" checked />
+      </form>
+    `;
+    domContentLoaded();
+
+    document.getElementById('gremlin-form').dispatchEvent(new Event('submit'));
+
+    expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
+      command: 'configureStrategy',
+      strategy: 'allTogether'
+    }, expect.any(Function));
+  });
+
+  it('defaults to distribution when no strategy is selected', () => {
+    document.body.innerHTML = `
+      ${baseBody}
+      <form id="gremlin-form">
+        <input id="distribution" name="strategy" type="checkbox" />
+      </form>
+    `;
+    domContentLoaded();
+
+    document.getElementById('gremlin-form').dispatchEvent(new Event('submit'));
+
+    expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(1, {
+      command: 'configureStrategy',
+      strategy: 'distribution'
+    }, expect.any(Function));
   });
 
   it('stopGremlins sends the stop command and resets the button', () => {
@@ -237,16 +303,23 @@ describe('popup.js', () => {
     global.URL.revokeObjectURL = jest.fn();
 
     const originalCreateElement = document.createElement.bind(document);
+    const anchors = [];
     const clickSpy = jest.fn();
     jest.spyOn(document, 'createElement').mockImplementation((tag) => {
       const element = originalCreateElement(tag);
-      if (tag === 'a') element.click = clickSpy;
+      if (tag === 'a') {
+        element.click = clickSpy;
+        anchors.push(element);
+      }
       return element;
     });
 
     popup.exportLogs();
 
     expect(createObjectURL).toHaveBeenCalled();
+    const blob = createObjectURL.mock.calls[0][0];
+    expect(blob).toBeInstanceOf(Blob);
+    expect(anchors[0].download).toBe('gremlins-log.txt');
     expect(clickSpy).toHaveBeenCalled();
   });
 });

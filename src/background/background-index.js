@@ -28,10 +28,10 @@ function injectAndSend(tabId, message) {
     files: ['content.bundle.js'],
     runAt: 'document_start'
   }, () => {
-    // Injection callback intentionally empty; message is sent immediately after.
+    // Send only after the content script has been injected to avoid the race
+    // where the message arrives before the listener is registered.
+    chrome.tabs.sendMessage(tabId, message);
   });
-
-  chrome.tabs.sendMessage(tabId, message);
 }
 
 // Handle a context menu item click.
@@ -42,8 +42,10 @@ function handleContextMenuClick(info, tab) {
       chrome.scripting.executeScript({
         target: { tabId: tab.id },
         files: ['content.bundle.js']
+      }, () => {
+        // Send the start command only once the content script is injected.
+        chrome.tabs.sendMessage(tab.id, { command: 'startGremlins', attackDuration: 15 });
       });
-      chrome.tabs.sendMessage(tab.id, { command: 'startGremlins', attackDuration: 15 });
       break;
 
     case 'open-popup':
@@ -69,7 +71,7 @@ function handleContextMenuClick(info, tab) {
 function handleRuntimeMessages(message) {
   switch (message.command) {
     case 'startGremlins':
-    case 'configureAttack':
+    case 'configureStrategy':
     case 'stopGremlins':
       chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         if (tabs.length === 0) {
